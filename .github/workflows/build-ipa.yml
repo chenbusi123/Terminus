@@ -1,0 +1,78 @@
+name: Build IPA
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/build-ipa.yml'
+      - 'Terminus.xcodeproj/**'
+      - 'demo/**'
+      - 'sources/**'
+      - 'src/**'
+      - 'third_party/**'
+      - 'resources/**'
+
+jobs:
+  build:
+    runs-on: macos-26
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Select newest Xcode
+        run: |
+          set -euo pipefail
+          ls -d /Applications/Xcode*.app || true
+          XCODE=$(ls -d /Applications/Xcode*.app | sort -V | tail -1)
+          echo "Using $XCODE"
+          sudo xcode-select -s "$XCODE"
+          xcodebuild -version
+          xcodebuild -showsdks | grep -i iphoneos || true
+
+      - name: Build Terminus app (unsigned)
+        run: |
+          set -euo pipefail
+          xcodebuild -project Terminus.xcodeproj -target Terminus -configuration Release \
+            -sdk iphoneos \
+            -derivedDataPath "$RUNNER_TEMP/dd-terminus" \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
+            ARCHS=arm64e ONLY_ACTIVE_ARCH=NO \
+            build
+
+      - name: Build Demo app (unsigned)
+        run: |
+          set -euo pipefail
+          xcodebuild -project demo/Demo.xcodeproj -target Demo -configuration Release \
+            -sdk iphoneos \
+            -derivedDataPath "$RUNNER_TEMP/dd-demo" \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
+            ARCHS=arm64e ONLY_ACTIVE_ARCH=NO \
+            build
+
+      - name: Package IPAs
+        run: |
+          set -euo pipefail
+          TERMINUS_APP=$(find "$RUNNER_TEMP/dd-terminus/Build/Products/Release-iphoneos" -maxdepth 1 -name "*.app" | head -1)
+          DEMO_APP=$(find "$RUNNER_TEMP/dd-demo/Build/Products/Release-iphoneos" -maxdepth 1 -name "*.app" | head -1)
+          echo "Terminus app: $TERMINUS_APP"
+          echo "Demo app: $DEMO_APP"
+
+          mkdir -p "$RUNNER_TEMP/pkg-terminus/Payload"
+          cp -R "$TERMINUS_APP" "$RUNNER_TEMP/pkg-terminus/Payload/"
+          (cd "$RUNNER_TEMP/pkg-terminus" && zip -qr "$GITHUB_WORKSPACE/Terminus-unsigned.ipa" Payload)
+
+          mkdir -p "$RUNNER_TEMP/pkg-demo/Payload"
+          cp -R "$DEMO_APP" "$RUNNER_TEMP/pkg-demo/Payload/"
+          (cd "$RUNNER_TEMP/pkg-demo" && zip -qr "$GITHUB_WORKSPACE/Demo-unsigned.ipa" Payload)
+
+          ls -lh "$GITHUB_WORKSPACE"/*.ipa
+
+      - name: Upload IPAs
+        uses: actions/upload-artifact@v4
+        with:
+          name: terminus-ipa
+          path: |
+            Terminus-unsigned.ipa
+            Demo-unsigned.ipa
+          if-no-files-found: error
