@@ -15,7 +15,7 @@ on:
 
 jobs:
   build:
-    runs-on: xcode-27
+    runs-on: macos-15
     timeout-minutes: 90
     steps:
       - uses: actions/checkout@v4
@@ -38,6 +38,7 @@ jobs:
             -derivedDataPath "$RUNNER_TEMP/dd-terminus" \
             CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
             ARCHS=arm64e ONLY_ACTIVE_ARCH=NO \
+            IPHONEOS_DEPLOYMENT_TARGET=26.0 \
             build
 
       - name: Build Demo app (unsigned)
@@ -48,6 +49,7 @@ jobs:
             -derivedDataPath "$RUNNER_TEMP/dd-demo" \
             CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
             ARCHS=arm64e ONLY_ACTIVE_ARCH=NO \
+            IPHONEOS_DEPLOYMENT_TARGET=26.0 \
             build
 
       - name: Package IPAs
